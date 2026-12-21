@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import closing
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
@@ -60,6 +61,14 @@ def _get_context() -> tuple:
     cfg = load_config()
     db_path = Path(cfg.database.path)
     conn = init_db(db_path)
+
+    # Hand the connection's lifetime to Click, which closes the context when
+    # the command returns or raises. Without this each invocation leaked it
+    # until interpreter exit, leaving the WAL un-checkpointed.
+    ctx = click.get_current_context(silent=True)
+    if ctx is not None:
+        ctx.call_on_close(conn.close)
+
     audit = AuditLogger(conn)
     client = DailyMedClient(
         base_url=cfg.dailymed.base_url,
@@ -79,8 +88,8 @@ def init() -> None:
     """Initialize the database and create a default config."""
     cfg = load_config()
     db_path = Path(cfg.database.path)
-    init_db(db_path)
-    click.secho(f"Database initialized at {db_path}", fg="green")
+    with closing(init_db(db_path)):
+        click.secho(f"Database initialized at {db_path}", fg="green")
 
     config_path = Path("sentinel.toml")
     if not config_path.exists():
