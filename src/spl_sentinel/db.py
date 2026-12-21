@@ -236,11 +236,11 @@ def get_audit_log(
 ) -> list[dict]:
     if since:
         rows = conn.execute(
-            "SELECT * FROM audit_log WHERE timestamp >= ? ORDER BY timestamp DESC",
+            "SELECT * FROM audit_log WHERE timestamp >= ? ORDER BY timestamp DESC, id DESC",
             (since.isoformat(),),
         ).fetchall()
     else:
         rows = conn.execute(
-            "SELECT * FROM audit_log ORDER BY timestamp DESC"
+            "SELECT * FROM audit_log ORDER BY timestamp DESC, id DESC"
         ).fetchall()
     return [dict(r) for r in rows]
