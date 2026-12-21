@@ -29,6 +29,23 @@ from spl_sentinel.models import ChangeReport, Drug
 from spl_sentinel.parser import SPLParser
 from spl_sentinel.report import ReportGenerator
 
+
+def _fit(text: str, width: int) -> str:
+    """Pad or ellipsize text so table columns stay aligned."""
+    text = text or ""
+    if len(text) > width:
+        return text[: width - 1] + "\u2026"
+    return f"{text:<{width}}"
+
+
+def _fmt_timestamp(raw: str) -> str:
+    """Render a stored ISO timestamp as 'YYYY-MM-DD HH:MM'."""
+    try:
+        return datetime.fromisoformat(raw).strftime("%Y-%m-%d %H:%M")
+    except (TypeError, ValueError):
+        return raw
+
+
 _ACTION_COLORS = {
     "WATCH": "green",
     "UNWATCH": "red",
@@ -147,12 +164,11 @@ def list_drugs() -> None:
         click.echo("Watchlist is empty. Use 'sentinel watch <name>' to add a drug.")
         return
 
-    click.secho(f"{'Drug Name':<40} {'Set ID':<40} {'NDC'}", bold=True)
-    click.secho("-" * 90, dim=True)
+    click.secho(f"{'Drug Name':<52} {'Set ID':<38} {'NDC'}", bold=True)
+    click.secho("-" * 100, dim=True)
     for d in drugs:
-        click.echo(
-            f"{d.name:<40} {click.style(f'{d.set_id:<40}', fg='cyan')} {d.ndc or ''}"
-        )
+        set_id = click.style(_fit(d.set_id, 38), fg="cyan")
+        click.echo(f"{_fit(d.name, 52)} {set_id} {d.ndc or ''}")
 
 
 @cli.command()
@@ -237,11 +253,12 @@ def reports() -> None:
         click.echo("No pending reports.")
         return
 
-    click.secho(f"{'Report ID':<38} {'Drug':<30} {'Generated'}", bold=True)
-    click.secho("-" * 90, dim=True)
+    click.secho(f"{'Report ID':<38} {'Drug':<38} {'Generated'}", bold=True)
+    click.secho("-" * 100, dim=True)
     for r in pending:
-        report_id = click.style(f"{r['report_id']:<38}", fg="cyan")
-        click.echo(f"{report_id} {r['drug_name']:<30} {r['generated_at']}")
+        report_id = click.style(_fit(r["report_id"], 38), fg="cyan")
+        generated = click.style(_fmt_timestamp(r["generated_at"]), dim=True)
+        click.echo(f"{report_id} {_fit(r['drug_name'], 38)} {generated}")
 
 
 @cli.command()
