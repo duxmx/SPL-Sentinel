@@ -23,16 +23,9 @@ class ReportGenerator:
         new = report.new_version
         lines.append("| | Old | New |")
         lines.append("|---|---|---|")
-        lines.append(
-            f"| **Version** | {old.version} | {new.version} |"
-        )
-        lines.append(
-            f"| **Published** | {old.published_date}"
-            f" | {new.published_date} |"
-        )
-        lines.append(
-            f"| **SPL ID** | {old.spl_id} | {new.spl_id} |"
-        )
+        lines.append(f"| **Version** | {old.version} | {new.version} |")
+        lines.append(f"| **Published** | {old.published_date} | {new.published_date} |")
+        lines.append(f"| **SPL ID** | {old.spl_id} | {new.spl_id} |")
         lines.append("")
 
         changed = [d for d in report.diffs if d.status == "changed"]

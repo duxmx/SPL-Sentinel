@@ -52,9 +52,7 @@ class SPLParser:
 
         return sections
 
-    def _process_section(
-        self, section_el: ET.Element, sections: list[Section]
-    ) -> None:
+    def _process_section(self, section_el: ET.Element, sections: list[Section]) -> None:
         code_el = section_el.find("hl7:code", NS)
         code = code_el.get("code", "") if code_el is not None else ""
 

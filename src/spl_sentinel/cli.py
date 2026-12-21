@@ -59,6 +59,7 @@ def init() -> None:
     config_path = Path("sentinel.toml")
     if not config_path.exists():
         import shutil
+
         example = Path(__file__).parent.parent.parent / "sentinel.toml.example"
         if example.exists():
             shutil.copy(example, config_path)
