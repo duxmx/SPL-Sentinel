@@ -29,6 +29,15 @@ from spl_sentinel.models import ChangeReport, Drug
 from spl_sentinel.parser import SPLParser
 from spl_sentinel.report import ReportGenerator
 
+_ACTION_COLORS = {
+    "WATCH": "green",
+    "UNWATCH": "red",
+    "POLL": "blue",
+    "DOWNLOAD": "cyan",
+    "DIFF": "magenta",
+    "SIGNOFF": "green",
+}
+
 
 def _get_context() -> tuple:
     cfg = load_config()
@@ -54,7 +63,7 @@ def init() -> None:
     cfg = load_config()
     db_path = Path(cfg.database.path)
     init_db(db_path)
-    click.echo(f"Database initialized at {db_path}")
+    click.secho(f"Database initialized at {db_path}", fg="green")
 
     config_path = Path("sentinel.toml")
     if not config_path.exists():
@@ -63,7 +72,7 @@ def init() -> None:
         example = Path(__file__).parent.parent.parent / "sentinel.toml.example"
         if example.exists():
             shutil.copy(example, config_path)
-            click.echo(f"Config created at {config_path}")
+            click.secho(f"Config created at {config_path}", fg="green")
 
 
 @cli.command()
@@ -84,7 +93,8 @@ def watch(name: str) -> None:
     for i, r in enumerate(results[:10], 1):
         title = r.get("title", "Unknown")
         set_id = r.get("setid", "")
-        click.echo(f"  {i}. {title} [{set_id}]")
+        num = click.style(f"{i:>3}.", fg="cyan")
+        click.echo(f"{num} {title} {click.style(f'[{set_id}]', dim=True)}")
 
     choice = click.prompt("Select a drug", type=int, default=1)
     if choice < 1 or choice > min(len(results), 10):
@@ -98,7 +108,7 @@ def watch(name: str) -> None:
     add_to_watchlist(conn, drug)
     audit.log_watch(set_id, drug_name)
 
-    click.echo(f"Added '{drug_name}' to watchlist.")
+    click.secho(f"Added '{drug_name}' to watchlist.", fg="green")
     click.echo("Downloading baseline version...")
 
     try:
@@ -109,9 +119,9 @@ def watch(name: str) -> None:
             latest.xml_hash = sha256(xml.encode()).hexdigest()
             save_version(conn, latest, xml)
             audit.log_download(latest.spl_id)
-            click.echo(f"Baseline version {latest.version} stored.")
+            click.secho(f"Baseline version {latest.version} stored.", fg="green")
     except DailyMedError as e:
-        click.echo(f"Warning: could not download baseline: {e}", err=True)
+        click.secho(f"Warning: could not download baseline: {e}", fg="yellow", err=True)
 
 
 @cli.command()
@@ -122,9 +132,9 @@ def unwatch(set_id: str) -> None:
 
     if remove_from_watchlist(conn, set_id):
         audit.log_unwatch(set_id)
-        click.echo(f"Removed {set_id} from watchlist.")
+        click.secho(f"Removed {set_id} from watchlist.", fg="green")
     else:
-        click.echo(f"Set ID {set_id} not found in watchlist.")
+        click.secho(f"Set ID {set_id} not found in watchlist.", fg="yellow")
 
 
 @cli.command("list")
@@ -137,10 +147,12 @@ def list_drugs() -> None:
         click.echo("Watchlist is empty. Use 'sentinel watch <name>' to add a drug.")
         return
 
-    click.echo(f"{'Drug Name':<40} {'Set ID':<40} {'NDC'}")
-    click.echo("-" * 90)
+    click.secho(f"{'Drug Name':<40} {'Set ID':<40} {'NDC'}", bold=True)
+    click.secho("-" * 90, dim=True)
     for d in drugs:
-        click.echo(f"{d.name:<40} {d.set_id:<40} {d.ndc or ''}")
+        click.echo(
+            f"{d.name:<40} {click.style(f'{d.set_id:<40}', fg='cyan')} {d.ndc or ''}"
+        )
 
 
 @cli.command()
@@ -159,27 +171,29 @@ def check() -> None:
     output_dir = Path(cfg.reports.output_dir)
 
     for drug in drugs:
-        click.echo(f"Checking {drug.name}...")
+        click.secho(f"Checking {drug.name}...", bold=True)
         try:
             latest_remote = client.get_latest_version(drug.set_id)
         except DailyMedError as e:
-            click.echo(f"  Error: {e}", err=True)
+            click.secho(f"  Error: {e}", fg="red", err=True)
             audit.log_poll(drug.set_id, found_new=False)
             continue
 
         if latest_remote is None:
-            click.echo("  No versions found on DailyMed.")
+            click.secho("  No versions found on DailyMed.", fg="yellow")
             audit.log_poll(drug.set_id, found_new=False)
             continue
 
         stored = get_latest_stored_version(conn, drug.set_id)
 
         if stored and stored.version >= latest_remote.version:
-            click.echo(f"  Up to date (version {stored.version}).")
+            click.secho(f"  Up to date (version {stored.version}).", dim=True)
             audit.log_poll(drug.set_id, found_new=False)
             continue
 
-        click.echo(f"  New version {latest_remote.version} found!")
+        click.secho(
+            f"  New version {latest_remote.version} found!", fg="yellow", bold=True
+        )
         audit.log_poll(drug.set_id, found_new=True)
 
         xml_new = client.get_spl_xml(drug.set_id)
@@ -206,9 +220,11 @@ def check() -> None:
                 save_report(conn, report, markdown)
                 reporter.save(report, markdown, output_dir)
                 audit.log_diff(report.id)
-                click.echo(f"  Report generated: {report.id}")
+                click.secho(f"  Report generated: {report.id}", fg="green")
         else:
-            click.echo("  No previous version to compare — stored as baseline.")
+            click.secho(
+                "  No previous version to compare — stored as baseline.", dim=True
+            )
 
 
 @cli.command()
@@ -221,10 +237,11 @@ def reports() -> None:
         click.echo("No pending reports.")
         return
 
-    click.echo(f"{'Report ID':<38} {'Drug':<30} {'Generated'}")
-    click.echo("-" * 90)
+    click.secho(f"{'Report ID':<38} {'Drug':<30} {'Generated'}", bold=True)
+    click.secho("-" * 90, dim=True)
     for r in pending:
-        click.echo(f"{r['report_id']:<38} {r['drug_name']:<30} {r['generated_at']}")
+        report_id = click.style(f"{r['report_id']:<38}", fg="cyan")
+        click.echo(f"{report_id} {r['drug_name']:<30} {r['generated_at']}")
 
 
 @cli.command()
@@ -243,9 +260,9 @@ def review(report_id: str) -> None:
     if click.confirm("Sign off on this report?"):
         if sign_off_report(conn, report_id, reviewer):
             audit.log_signoff(report_id, reviewer)
-            click.echo("Report signed off.")
+            click.secho("Report signed off.", fg="green", bold=True)
         else:
-            click.echo("Report was already signed off.")
+            click.secho("Report was already signed off.", fg="yellow")
 
 
 @cli.command("audit")
@@ -258,7 +275,11 @@ def show_audit() -> None:
         click.echo("No audit entries.")
         return
 
-    click.echo(f"{'Timestamp':<22} {'Action':<12} {'Detail'}")
-    click.echo("-" * 80)
+    click.secho(f"{'Timestamp':<22} {'Action':<12} {'Detail'}", bold=True)
+    click.secho("-" * 80, dim=True)
     for e in entries:
-        click.echo(f"{e['timestamp']:<22} {e['action']:<12} {e['detail']}")
+        timestamp = click.style(f"{e['timestamp']:<22}", dim=True)
+        action = click.style(
+            f"{e['action']:<12}", fg=_ACTION_COLORS.get(e["action"], "white")
+        )
+        click.echo(f"{timestamp} {action} {e['detail']}")
