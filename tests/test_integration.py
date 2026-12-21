@@ -77,9 +77,9 @@ class TestEndToEnd:
         xml_resp = _mock_response(v1_xml)
 
         with patch("spl_sentinel.dailymed.urllib.request.urlopen") as mock_urlopen:
+            # watch: search, then history, then the current version's XML
             mock_urlopen.side_effect = [
                 search_resp,
-                xml_resp,
                 history_resp,
                 xml_resp,
             ]

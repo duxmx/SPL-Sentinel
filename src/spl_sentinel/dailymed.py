@@ -1,13 +1,20 @@
 from __future__ import annotations
 
+import io
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+import zipfile
 from datetime import date, datetime
 from hashlib import sha256
 
 from spl_sentinel.models import SPLVersion
+
+# A label's SPL XML unpacks to a few hundred KB; this only guards against a
+# hostile or corrupt archive, since the download is third-party input.
+MAX_ARCHIVE_MEMBER_BYTES = 64 * 1024 * 1024
 
 
 class DailyMedError(Exception):
@@ -25,9 +32,16 @@ def _parse_dailymed_date(raw: str) -> date:
 
 class DailyMedClient:
     BASE_URL = "https://dailymed.nlm.nih.gov/dailymed/services/v2"
+    ARCHIVE_URL = "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm"
 
-    def __init__(self, base_url: str | None = None, timeout: int = 30) -> None:
+    def __init__(
+        self,
+        base_url: str | None = None,
+        timeout: int = 30,
+        archive_url: str | None = None,
+    ) -> None:
         self._base_url = (base_url or self.BASE_URL).rstrip("/")
+        self._archive_url = archive_url or self.ARCHIVE_URL
         self._timeout = timeout
         self._last_request: float = 0
 
@@ -95,8 +109,53 @@ class DailyMedClient:
             )
         return sorted(versions, key=lambda v: v.version)
 
-    def get_spl_xml(self, set_id: str) -> str:
-        return self._get_xml(f"spls/{set_id}.xml")
+    def _get_archived_xml(self, set_id: str, version: int) -> str:
+        """Fetch a superseded version's XML from the archive endpoint.
+
+        The REST service only ever serves a label's current version and
+        ignores a `version` parameter, so historical XML has to come from the
+        download endpoint, which returns the whole submission as a ZIP.
+        """
+        query = urllib.parse.urlencode(
+            {"type": "zip", "setid": set_id, "version": int(version)}
+        )
+        url = f"{self._archive_url}?{query}"
+
+        self._throttle()
+        try:
+            req = urllib.request.Request(url)
+            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
+                self._last_request = time.monotonic()
+                payload = resp.read()
+        except urllib.error.HTTPError as e:
+            raise DailyMedError(f"HTTP {e.code} from {url}") from e
+        except urllib.error.URLError as e:
+            raise DailyMedError(f"connection error: {e.reason}") from e
+
+        try:
+            archive = zipfile.ZipFile(io.BytesIO(payload))
+            members = [n for n in archive.namelist() if n.lower().endswith(".xml")]
+            if not members:
+                raise DailyMedError(
+                    f"no SPL XML in archive for {set_id} version {version}"
+                )
+            member = archive.getinfo(members[0])
+            if member.file_size > MAX_ARCHIVE_MEMBER_BYTES:
+                raise DailyMedError(
+                    f"archived SPL for {set_id} version {version} is implausibly "
+                    f"large ({member.file_size} bytes)"
+                )
+            return archive.read(member).decode("utf-8")
+        except zipfile.BadZipFile as e:
+            raise DailyMedError(
+                f"archive for {set_id} version {version} is not a valid ZIP"
+            ) from e
+
+    def get_spl_xml(self, set_id: str, version: int | None = None) -> str:
+        """Return a label's XML: the current version, or an archived one."""
+        if version is None:
+            return self._get_xml(f"spls/{set_id}.xml")
+        return self._get_archived_xml(set_id, version)
 
     def get_latest_version(self, set_id: str) -> SPLVersion | None:
         history = self.get_spl_history(set_id)
