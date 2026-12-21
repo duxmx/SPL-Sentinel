@@ -19,65 +19,36 @@ I built this as a mini quality system — specs, change control, automated tests
 - **Markdown reports** — generated per-drug, showing exactly what changed between versions
 - **Sign-off workflow** — reports stay "pending" until explicitly reviewed
 - **Audit trail** — every action (WATCH, POLL, DOWNLOAD, DIFF, SIGNOFF, UNWATCH) is logged with timestamps
+- **Colorized output** — semantic color in the terminal, automatically stripped when piped or redirected
 - **Zero external dependencies** at runtime beyond `click` — everything else is stdlib
 
 ---
 
 ## Demo
 
-### Initialize and add a drug to the watchlist
+Watching a drug, detecting a new label version, and generating a change report:
 
-```
-$ sentinel init
-Database initialized at sentinel.db
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="SPL-Sentinel CLI: init, watch, check, and reports" width="740">
+</p>
 
-$ sentinel watch "metformin"
-Searching DailyMed for 'metformin'...
-  1. METFORMIN HYDROCHLORIDE TABLET, FILM COATED [NUCARE PHARMACEUTICALS, INC.]
-  2. METFORMIN ER 500 MG TABLET, EXTENDED RELEASE [GRANULES PHARMACEUTICALS INC.]
-  3. METFORMIN HYDROCHLORIDE TABLET, EXTENDED RELEASE [REMEDYREPACK INC.]
-  ...
-Select a drug [1]: 1
-Added 'METFORMIN HYDROCHLORIDE TABLET, FILM COATED' to watchlist.
-Downloading baseline version...
-Baseline version 2 stored.
-```
+### Reviewing a change report
 
-### Check for updates and review
+`sentinel review` opens the generated Markdown report in a pager, then prompts for sign-off. Each changed section is shown as a unified diff keyed by its LOINC code:
 
-```
-$ sentinel check
-Checking METFORMIN HYDROCHLORIDE TABLET, FILM COATED...
-  New version 3 found (had version 2).
-  Downloading XML...
-  Generating diff report...
-  Report saved: reports/metformin/report-v2-v3.md
+<p align="center">
+  <img src="docs/assets/screenshot-report.png" alt="A change report showing a unified diff of the Adverse Reactions section" width="660">
+</p>
 
-$ sentinel reports
-ID   Drug                             Versions   Status
-------------------------------------------------------------
-1    METFORMIN HYDROCHLORIDE TABLET   v2 → v3    PENDING
+### Audit trail
 
-$ sentinel review 1
-# Change Report: METFORMIN HYDROCHLORIDE TABLET, FILM COATED
-...
-Sign off on this report? [y/N]: y
-Report 1 signed off.
-```
+Every action is recorded with a timestamp, so there's a defensible record of what was checked, when, and who signed off:
 
-### View the audit trail
+<p align="center">
+  <img src="docs/assets/screenshot-audit.png" alt="The sentinel audit command showing a timestamped action log" width="724">
+</p>
 
-```
-$ sentinel audit
-Timestamp              Action       Detail
---------------------------------------------------------------------------------
-2026-12-21 04:30:12    SIGNOFF      signed off report 1
-2026-12-21 04:29:45    DIFF         diffed v2 → v3 for 5ba1c159-...
-2026-12-21 04:29:44    DOWNLOAD     downloaded 5ba1c159-...-v3
-2026-12-21 04:29:43    POLL         polled 5ba1c159-... (new version: 3)
-2026-12-21 04:26:58    DOWNLOAD     downloaded 5ba1c159-...-v2
-2026-12-21 04:26:55    WATCH        added METFORMIN HYDROCHLORIDE TABLET, FILM COATED
-```
+> The drug search results are live DailyMed data. The report contents shown above are illustrative sample text, not a verbatim FDA label excerpt.
 
 ---
 
@@ -216,6 +187,7 @@ SPL-Sentinel/
 ├── tests/                   # 56 tests across 7 test files
 │   └── fixtures/            # Sample SPL XML for testing
 ├── docs/
+│   ├── assets/              # Demo GIF and screenshots used in this README
 │   ├── specs/               # Software requirements spec
 │   └── change_control/      # Change control log
 ├── .github/workflows/       # CI pipeline (lint + test matrix)

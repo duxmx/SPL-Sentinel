@@ -45,9 +45,7 @@ class TestDailyMedClient:
     @patch("spl_sentinel.dailymed.urllib.request.urlopen")
     def test_search_drugs(self, mock_urlopen):
         mock_urlopen.return_value = _mock_response(
-            json.dumps(
-                {"data": [{"setid": "abc-123", "title": "Metformin HCl"}]}
-            )
+            json.dumps({"data": [{"setid": "abc-123", "title": "Metformin HCl"}]})
         )
         results = self.client.search_drugs("metformin")
         assert len(results) == 1
@@ -55,9 +53,7 @@ class TestDailyMedClient:
 
     @patch("spl_sentinel.dailymed.urllib.request.urlopen")
     def test_search_drugs_empty(self, mock_urlopen):
-        mock_urlopen.return_value = _mock_response(
-            json.dumps({"data": []})
-        )
+        mock_urlopen.return_value = _mock_response(json.dumps({"data": []}))
         results = self.client.search_drugs("nonexistent")
         assert results == []
 
@@ -140,9 +136,7 @@ class TestDailyMedClient:
     @patch("spl_sentinel.dailymed.urllib.request.urlopen")
     def test_get_labels_since(self, mock_urlopen):
         mock_urlopen.return_value = _mock_response(
-            json.dumps(
-                {"data": [{"setid": "new-1", "title": "New Drug"}]}
-            )
+            json.dumps({"data": [{"setid": "new-1", "title": "New Drug"}]})
         )
         from datetime import date
 

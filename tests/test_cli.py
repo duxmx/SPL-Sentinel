@@ -1,14 +1,8 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 from click.testing import CliRunner
 
 from spl_sentinel.cli import cli
-from spl_sentinel.db import add_to_watchlist, init_db, save_version
-from spl_sentinel.models import Drug, SPLVersion
-
-from datetime import date
 
 
 class TestCLI:
