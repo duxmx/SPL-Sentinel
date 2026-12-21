@@ -21,7 +21,6 @@ venv/
 sentinel.db
 sentinel.toml
 reports/
-*.xml
 
 # Test/CI artifacts
 .coverage
