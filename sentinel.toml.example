@@ -1,0 +1,14 @@
+[database]
+path = "sentinel.db"
+
+[dailymed]
+base_url = "https://dailymed.nlm.nih.gov/dailymed/services/v2"
+request_timeout = 30
+poll_interval = 86400
+
+[reports]
+output_dir = "reports"
+format = "markdown"
+
+[audit]
+reviewer_name = ""
