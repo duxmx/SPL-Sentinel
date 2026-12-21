@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import sqlite3
+
+import pytest
 from click.testing import CliRunner
 
+import spl_sentinel.cli as cli_module
 from spl_sentinel.cli import cli
 
 
@@ -53,3 +57,30 @@ class TestCLI:
         result = self.runner.invoke(cli, ["review", "nonexistent-id"])
         assert result.exit_code != 0
         assert "not found" in result.output.lower()
+
+    @pytest.mark.parametrize("command", [["init"], ["list"], ["reports"], ["audit"]])
+    def test_command_closes_its_database_connection(
+        self, command, tmp_path, monkeypatch
+    ):
+        """Connections used to leak until interpreter exit, so the WAL was
+        never checkpointed."""
+        monkeypatch.chdir(tmp_path)
+        self.runner.invoke(cli, ["init"])
+
+        opened: list[sqlite3.Connection] = []
+        real_init_db = cli_module.init_db
+
+        def tracking_init_db(path):
+            conn = real_init_db(path)
+            opened.append(conn)
+            return conn
+
+        monkeypatch.setattr(cli_module, "init_db", tracking_init_db)
+
+        result = self.runner.invoke(cli, command)
+        assert result.exit_code == 0
+        assert opened, "expected the command to open a database connection"
+
+        for conn in opened:
+            with pytest.raises(sqlite3.ProgrammingError):
+                conn.execute("SELECT 1")

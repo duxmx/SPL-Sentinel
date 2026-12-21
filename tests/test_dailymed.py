@@ -1,11 +1,21 @@
 from __future__ import annotations
 
+import io
 import json
+import zipfile
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from spl_sentinel.dailymed import DailyMedClient, DailyMedError, _parse_dailymed_date
+
+
+def _zip_bytes(members: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, data in members.items():
+            zf.writestr(name, data)
+    return buf.getvalue()
 
 
 def _mock_response(body: str | bytes, status: int = 200):
@@ -35,6 +45,66 @@ class TestParseDailyMedDate:
     def test_invalid_raises(self):
         with pytest.raises(ValueError, match="unrecognized"):
             _parse_dailymed_date("not-a-date")
+
+
+class TestArchivedVersions:
+    """The REST service only serves a label's current version, so superseded
+    XML is pulled from the ZIP download endpoint."""
+
+    def setup_method(self):
+        self.client = DailyMedClient(timeout=5)
+        self.client._last_request = 0
+
+    @patch("spl_sentinel.dailymed.urllib.request.urlopen")
+    def test_fetches_xml_from_archive(self, mock_urlopen):
+        payload = _zip_bytes(
+            {
+                "label.xml": b"<document><versionNumber value='1'/></document>",
+                "front.jpg": b"\xff\xd8\xff",
+            }
+        )
+        mock_urlopen.return_value = _mock_response(payload)
+
+        xml = self.client.get_spl_xml("set-123", version=1)
+
+        assert "versionNumber value='1'" in xml
+        url = mock_urlopen.call_args[0][0].full_url
+        assert "type=zip" in url
+        assert "setid=set-123" in url
+        assert "version=1" in url
+
+    @patch("spl_sentinel.dailymed.urllib.request.urlopen")
+    def test_current_version_bypasses_archive(self, mock_urlopen):
+        mock_urlopen.return_value = _mock_response("<document/>")
+
+        self.client.get_spl_xml("set-123")
+
+        url = mock_urlopen.call_args[0][0].full_url
+        assert url.endswith("/spls/set-123.xml")
+        assert "type=zip" not in url
+
+    @patch("spl_sentinel.dailymed.urllib.request.urlopen")
+    def test_archive_without_xml_raises(self, mock_urlopen):
+        mock_urlopen.return_value = _mock_response(_zip_bytes({"only.jpg": b"\xff"}))
+
+        with pytest.raises(DailyMedError, match="no SPL XML"):
+            self.client.get_spl_xml("set-123", version=2)
+
+    @patch("spl_sentinel.dailymed.urllib.request.urlopen")
+    def test_corrupt_archive_raises(self, mock_urlopen):
+        mock_urlopen.return_value = _mock_response(b"this is not a zip file")
+
+        with pytest.raises(DailyMedError, match="not a valid ZIP"):
+            self.client.get_spl_xml("set-123", version=2)
+
+    @patch("spl_sentinel.dailymed.urllib.request.urlopen")
+    def test_oversized_member_rejected(self, mock_urlopen):
+        payload = _zip_bytes({"label.xml": b"<a/>"})
+        mock_urlopen.return_value = _mock_response(payload)
+
+        with patch("spl_sentinel.dailymed.MAX_ARCHIVE_MEMBER_BYTES", 1):
+            with pytest.raises(DailyMedError, match="implausibly large"):
+                self.client.get_spl_xml("set-123", version=2)
 
 
 class TestDailyMedClient:

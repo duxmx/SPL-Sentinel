@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import closing
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
@@ -60,6 +61,14 @@ def _get_context() -> tuple:
     cfg = load_config()
     db_path = Path(cfg.database.path)
     conn = init_db(db_path)
+
+    # Hand the connection's lifetime to Click, which closes the context when
+    # the command returns or raises. Without this each invocation leaked it
+    # until interpreter exit, leaving the WAL un-checkpointed.
+    ctx = click.get_current_context(silent=True)
+    if ctx is not None:
+        ctx.call_on_close(conn.close)
+
     audit = AuditLogger(conn)
     client = DailyMedClient(
         base_url=cfg.dailymed.base_url,
@@ -79,8 +88,8 @@ def init() -> None:
     """Initialize the database and create a default config."""
     cfg = load_config()
     db_path = Path(cfg.database.path)
-    init_db(db_path)
-    click.secho(f"Database initialized at {db_path}", fg="green")
+    with closing(init_db(db_path)):
+        click.secho(f"Database initialized at {db_path}", fg="green")
 
     config_path = Path("sentinel.toml")
     if not config_path.exists():
@@ -94,7 +103,14 @@ def init() -> None:
 
 @cli.command()
 @click.argument("name")
-def watch(name: str) -> None:
+@click.option(
+    "--baseline-version",
+    type=int,
+    default=None,
+    help="Store this archived version as the baseline instead of the current "
+    "one, so the next check diffs against it.",
+)
+def watch(name: str, baseline_version: int | None) -> None:
     """Add a drug to the watchlist by searching DailyMed."""
     cfg, conn, audit, client = _get_context()
 
@@ -129,14 +145,29 @@ def watch(name: str) -> None:
     click.echo("Downloading baseline version...")
 
     try:
-        xml = client.get_spl_xml(set_id)
         history = client.get_spl_history(set_id)
-        if history:
-            latest = history[-1]
-            latest.xml_hash = sha256(xml.encode()).hexdigest()
-            save_version(conn, latest, xml)
-            audit.log_download(latest.spl_id)
-            click.secho(f"Baseline version {latest.version} stored.", fg="green")
+        if not history:
+            click.secho("No versions published for this label.", fg="yellow")
+            return
+
+        baseline = history[-1]
+        if baseline_version is not None:
+            matches = [v for v in history if v.version == baseline_version]
+            if not matches:
+                available = ", ".join(str(v.version) for v in history)
+                raise click.ClickException(
+                    f"Version {baseline_version} not in this label's history "
+                    f"(available: {available})"
+                )
+            baseline = matches[0]
+
+        xml = client.get_spl_xml(
+            set_id, version=None if baseline is history[-1] else baseline.version
+        )
+        baseline.xml_hash = sha256(xml.encode()).hexdigest()
+        save_version(conn, baseline, xml)
+        audit.log_download(baseline.spl_id)
+        click.secho(f"Baseline version {baseline.version} stored.", fg="green")
     except DailyMedError as e:
         click.secho(f"Warning: could not download baseline: {e}", fg="yellow", err=True)
 
