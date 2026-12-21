@@ -50,7 +50,9 @@ class SPLDiffer:
                         unified_diff=None,
                     ))
                 else:
-                    diff_text = self._diff_text(old_sec.text, new_sec.text, new_sec.title)
+                    diff_text = self._diff_text(
+                        old_sec.text, new_sec.text, new_sec.title
+                    )
                     diffs.append(SectionDiff(
                         code=code,
                         title=new_sec.title,

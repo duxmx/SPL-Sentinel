@@ -13,16 +13,26 @@ class ReportGenerator:
         lines.append("")
         lines.append(f"**Report ID:** {report.id}")
         lines.append(f"**Set ID:** {report.drug.set_id}")
-        lines.append(f"**Generated:** {report.generated_at.strftime('%Y-%m-%d %H:%M:%S UTC')}")
+        ts = report.generated_at.strftime("%Y-%m-%d %H:%M:%S UTC")
+        lines.append(f"**Generated:** {ts}")
         lines.append("")
 
         lines.append("## Version Comparison")
         lines.append("")
-        lines.append(f"| | Old | New |")
-        lines.append(f"|---|---|---|")
-        lines.append(f"| **Version** | {report.old_version.version} | {report.new_version.version} |")
-        lines.append(f"| **Published** | {report.old_version.published_date} | {report.new_version.published_date} |")
-        lines.append(f"| **SPL ID** | {report.old_version.spl_id} | {report.new_version.spl_id} |")
+        old = report.old_version
+        new = report.new_version
+        lines.append("| | Old | New |")
+        lines.append("|---|---|---|")
+        lines.append(
+            f"| **Version** | {old.version} | {new.version} |"
+        )
+        lines.append(
+            f"| **Published** | {old.published_date}"
+            f" | {new.published_date} |"
+        )
+        lines.append(
+            f"| **SPL ID** | {old.spl_id} | {new.spl_id} |"
+        )
         lines.append("")
 
         changed = [d for d in report.diffs if d.status == "changed"]

@@ -5,7 +5,7 @@ import sqlite3
 from datetime import date, datetime
 from pathlib import Path
 
-from spl_sentinel.models import ChangeReport, Drug, Section, SectionDiff, SPLVersion
+from spl_sentinel.models import ChangeReport, Drug, SectionDiff, SPLVersion
 
 SCHEMA_VERSION = 1
 
@@ -70,7 +70,10 @@ def migrate(conn: sqlite3.Connection) -> None:
     )
     if cur.fetchone() is None:
         conn.executescript(SCHEMA_SQL)
-        conn.execute("INSERT INTO schema_version (version) VALUES (?)", (SCHEMA_VERSION,))
+        conn.execute(
+            "INSERT INTO schema_version (version) VALUES (?)",
+            (SCHEMA_VERSION,),
+        )
         conn.commit()
 
 
@@ -86,7 +89,9 @@ def add_to_watchlist(conn: sqlite3.Connection, drug: Drug) -> None:
 
 
 def get_watchlist(conn: sqlite3.Connection) -> list[Drug]:
-    rows = conn.execute("SELECT set_id, drug_name, ndc FROM watchlist ORDER BY added_at").fetchall()
+    rows = conn.execute(
+        "SELECT set_id, drug_name, ndc FROM watchlist ORDER BY added_at"
+    ).fetchall()
     return [Drug(set_id=r["set_id"], name=r["drug_name"], ndc=r["ndc"]) for r in rows]
 
 
@@ -102,7 +107,8 @@ def remove_from_watchlist(conn: sqlite3.Connection, set_id: str) -> bool:
 def save_version(conn: sqlite3.Connection, version: SPLVersion, xml: str) -> None:
     conn.execute(
         """INSERT OR IGNORE INTO spl_versions
-           (spl_id, set_id, version_number, published_date, title, xml_hash, xml_content)
+           (spl_id, set_id, version_number, published_date,
+            title, xml_hash, xml_content)
            VALUES (?, ?, ?, ?, ?, ?, ?)""",
         (
             version.spl_id,
@@ -121,7 +127,9 @@ def save_version(conn: sqlite3.Connection, version: SPLVersion, xml: str) -> Non
     conn.commit()
 
 
-def get_latest_stored_version(conn: sqlite3.Connection, set_id: str) -> SPLVersion | None:
+def get_latest_stored_version(
+    conn: sqlite3.Connection, set_id: str
+) -> SPLVersion | None:
     row = conn.execute(
         """SELECT spl_id, set_id, version_number, published_date, title, xml_hash
            FROM spl_versions WHERE set_id = ? ORDER BY version_number DESC LIMIT 1""",
@@ -176,7 +184,8 @@ def save_report(
 ) -> None:
     conn.execute(
         """INSERT INTO change_reports
-           (report_id, set_id, old_spl_id, new_spl_id, diff_json, report_markdown, generated_at)
+           (report_id, set_id, old_spl_id, new_spl_id,
+            diff_json, report_markdown, generated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?)""",
         (
             report.id,
@@ -236,7 +245,8 @@ def get_audit_log(
 ) -> list[dict]:
     if since:
         rows = conn.execute(
-            "SELECT * FROM audit_log WHERE timestamp >= ? ORDER BY timestamp DESC, id DESC",
+            "SELECT * FROM audit_log WHERE timestamp >= ?"
+            " ORDER BY timestamp DESC, id DESC",
             (since.isoformat(),),
         ).fetchall()
     else:

@@ -25,7 +25,7 @@ from spl_sentinel.db import (
     sign_off_report,
 )
 from spl_sentinel.diff import SPLDiffer
-from spl_sentinel.models import ChangeReport, Drug, SPLVersion
+from spl_sentinel.models import ChangeReport, Drug
 from spl_sentinel.parser import SPLParser
 from spl_sentinel.report import ReportGenerator
 

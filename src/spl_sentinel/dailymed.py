@@ -30,7 +30,8 @@ class DailyMedClient:
     def _get_json(self, path: str, params: dict[str, str] | None = None) -> dict:
         url = f"{self._base_url}/{path}"
         if params:
-            query = "&".join(f"{k}={urllib.request.quote(str(v))}" for k, v in params.items())
+            parts = (f"{k}={urllib.request.quote(str(v))}" for k, v in params.items())
+            query = "&".join(parts)
             url = f"{url}?{query}"
 
         self._throttle()
