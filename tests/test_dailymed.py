@@ -43,22 +43,24 @@ class TestDailyMedClient:
     @patch("spl_sentinel.dailymed.urllib.request.urlopen")
     def test_get_spl_history(self, mock_urlopen):
         mock_urlopen.return_value = _mock_response(
-            json.dumps({
-                "data": [
-                    {
-                        "spl_id": "spl-1",
-                        "spl_version": "1",
-                        "published_date": "2024-01-01",
-                        "title": "Metformin v1",
-                    },
-                    {
-                        "spl_id": "spl-2",
-                        "spl_version": "2",
-                        "published_date": "2024-06-01",
-                        "title": "Metformin v2",
-                    },
-                ]
-            })
+            json.dumps(
+                {
+                    "data": [
+                        {
+                            "spl_id": "spl-1",
+                            "spl_version": "1",
+                            "published_date": "2024-01-01",
+                            "title": "Metformin v1",
+                        },
+                        {
+                            "spl_id": "spl-2",
+                            "spl_version": "2",
+                            "published_date": "2024-06-01",
+                            "title": "Metformin v2",
+                        },
+                    ]
+                }
+            )
         )
         versions = self.client.get_spl_history("abc-123")
         assert len(versions) == 2
@@ -75,6 +77,7 @@ class TestDailyMedClient:
     @patch("spl_sentinel.dailymed.urllib.request.urlopen")
     def test_http_error_raises(self, mock_urlopen):
         import urllib.error
+
         mock_urlopen.side_effect = urllib.error.HTTPError(
             url="http://test", code=404, msg="Not Found", hdrs=None, fp=None
         )
@@ -84,16 +87,18 @@ class TestDailyMedClient:
     @patch("spl_sentinel.dailymed.urllib.request.urlopen")
     def test_get_latest_version(self, mock_urlopen):
         history_resp = _mock_response(
-            json.dumps({
-                "data": [
-                    {
-                        "spl_id": "spl-1",
-                        "spl_version": "1",
-                        "published_date": "2024-01-01",
-                        "title": "v1",
-                    }
-                ]
-            })
+            json.dumps(
+                {
+                    "data": [
+                        {
+                            "spl_id": "spl-1",
+                            "spl_version": "1",
+                            "published_date": "2024-01-01",
+                            "title": "v1",
+                        }
+                    ]
+                }
+            )
         )
         xml_resp = _mock_response("<document/>")
         mock_urlopen.side_effect = [history_resp, xml_resp]
@@ -109,5 +114,6 @@ class TestDailyMedClient:
             json.dumps({"data": [{"setid": "new-1", "title": "New Drug"}]})
         )
         from datetime import date
+
         results = self.client.get_labels_since(date(2024, 1, 1))
         assert len(results) == 1
